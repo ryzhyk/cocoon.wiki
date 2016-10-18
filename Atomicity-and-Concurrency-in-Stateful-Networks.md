@@ -16,4 +16,11 @@ Consider a service chain consisting of an intrusion detector (IDS) followed by a
           send ExternalPort
       }
 
-Here IDS and NAT are stateful objects whose state can potentially be modified by each method invocation
+Here IDS and NAT are stateful objects whose state can potentially change with each method invocation.  One possible refinement of this specification is shown below:
+
+IDS and NAT functionality is implemented by separate physical servers; VLAN tags are used to identify the current state of the packet (not processed by any middlebox/processed by IDS/processed by both IDS and NAT); the switching fabric is configured to forward packets based on a combination of the destination address and VLAN tag. Intuitively, this implementation correctly captures the designer's intention, but is it a correct formal refinement of the abstract specification? The answer depends on the exact semantics of the specification. In particular, if we interpret the abstract specification as a sequential program that processes each packet to completion before accepting the next packet, then the above implementation is not correct: the switching fabric may reorder packets, leading to packets being processed by IDS and NAT in different order, updating the state of the two middleboxes in a way that is not consistent with any possible sequential ordering.  Depending on the exact implementation of IDS and NAT, this may lead to externally visible behaviors that are not possible under sequential ordering.
+
+We discuss several ways to remedy this problem:
+
+1. We may interpret the abstract spec as a concurrent program, executed by multiple parallel threads, one thread per packet traversing the network. While the refinement relation may hold under such concurrent semantics, this is hardly a good solution, as it exposes the programmer to notoriously error-prone shared-memory programming.
+1. 
