@@ -23,4 +23,6 @@ IDS and NAT functionality is implemented by separate physical servers; VLAN tags
 We discuss several ways to remedy this problem:
 
 1. We may interpret the abstract spec as a concurrent program, executed by multiple parallel threads, one thread per packet traversing the network. While the refinement relation may hold under such concurrent semantics, this is hardly a good solution, as it exposes the programmer to notoriously error-prone shared-memory programming.
-1. 
+1. Another option is to verify that the specific implementations of IDS and NAT used by the network are commutative, i.e., not sensitive to the order in which packets are delivered to the NF (there probably exist other sufficient correctness conditions). However in general this is not the case for many real-world NF implementations.  Besides, this approach requires access to the implementation, which may otherwise be abstracted away if we are not interested in verifying internal behavior of each NF.
+1. Alternatively, we may modify the implementation to enforce consistent packet ordering across all NFs in the chain, e.g., by recording sequence numbers inside packets and reconstructing packet sequences before delivering packets to each NF.  However, this implementation introduces unnecessary overhead.  In this example, the two NFs process packets independently and do not need to be coordinated. Instead, we should relax the abstract specification to not require such coordination.
+1. Our preferred solution is to relax the abstract specification along the following lines:
