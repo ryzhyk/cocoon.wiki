@@ -7,6 +7,7 @@ As an example of an _uninteresting_ case study, consider the standard service ch
 - verification of individual stateful middleboxes
 
 As an example of a simple, but relevant, case study consider the problem of migrating network flow state from NF instance on server 1 to NF instance on server 2.  In order to implement such migration correctly, the controller must coordinate changes to server 1, server 2, and network switches.  The following migration algorithm avoid race conditions:
+
 1. Configure server 2 to buffer all packet belonging to the flow
 1. Read flow state on server 1 and start redirecting all packet in the flow to server 2
 1. Install flow state on server 2, stop buffering and start processing flow packets
