@@ -56,3 +56,37 @@ We formalize this in Boogie (I simplified it a bit for readability), starting wi
         absState[packet.flow] := Just(state');
     }
 ***
+
+Next, we define concrete state variables:
+
+***
+    // - controller state: maps flow id to id of the server currently assigned to handle the flow
+    var flowmap: [FlowId] ServerId;
+
+    // - switch state: maps flow id to the server id where flow packets are forwarded.  Note that this can temporarily diverge from the controller state (flowmap) during flow migration.
+    var routingTable: [FlowId] ServerId;
+
+    // - server state: maps flow id to local state stored for this flow in the server (only the server assigned to handle the flow will have state associated with the flow; otherwise it maps to Nothing).
+    var serverFlows: [ServerId, FlowId] MaybeInt;
+
+    // - server state: maps flow id to id of the server where packets in the flow are to be forwarded.  This is only set during flow migration.
+    var serverForward: [ServerId, FlowId] MaybeInt;
+
+    // - server state: maps flow id to true iff flow packets are to be temporarily buffered by the server
+    var serverBuffer: [ServerId, FlowId] bool;
+***
+
+Note that only the serverFlows variable can be modified by the packet arrival event; all other variables are controlled by the SDN controller, as detailed below.
+
+We define the state invariant relating concrete and abstract states.  This invariant must hold before and after every atomic block in any program thread.  It can only be temporarily violated within an atomic block, as these violations are not visible to the rest of the program:
+***
+    // State refinement invariant: the server currently assigned to handle the flow (flowmap[flow]) must contain an up-to-date version of the flow state OR it must be configured to buffer flow packets until correct state is installed.
+    forall flow: FlowId :: 
+        serverFlows[flowmap[flow], flow] == absState[flow]
+        || serverBuffer[flowmap[flow], flow]
+
+    // we define two auxiliary procedures that respectively assume and assert that this invariant holds
+    procedure assumeStateRefinement();
+    procedure assertStateRefinement();
+***
+
