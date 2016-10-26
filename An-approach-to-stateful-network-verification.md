@@ -27,3 +27,32 @@ Consider a network with several servers connected to a single switch.  All serve
 1. Wait for all in-flight packets to be delivered to server 2
 1. Remove the redirect from server-1
 
+We formalize this in Boogie (I simplified it a bit for readability), starting with the abstract role:
+
+***
+    // packet type: We model packets as a struct with two fields: flow id and the payload modeled as mathematical integer
+    type Packet = struct {flow: FlowId, payload: int};
+
+    // abstract state: map from flow ID to (Maybe int).  
+    type AbsState = [FlowId] MaybeInt;
+    var absState: AbsState;
+
+    // uninterpreted constant that represents initial state of a flow
+    const MInitState: int;
+    
+    // variable that stores output of the abstract role
+    var absRes: Packet;
+
+    // Abstract role
+    procedure AbsRole(packet: Packet)
+    {
+        var res: (int, Packet);
+        // first packet in the flow: initialize per-flow state to MInitState
+        if (absState[packet.flow] == Nothing()) {
+            absState[packet.flow] := Just(MInitState);
+        } 
+        // M is an uninterpreted function that models the NF operation: it takes the per-flow NF state and a packet and returns the updated state and the output packet.
+        (state', absRes) := M(v#Just(absState[packet.flow]), packet);
+        absState[packet.flow] := Just(state');
+    }
+***
