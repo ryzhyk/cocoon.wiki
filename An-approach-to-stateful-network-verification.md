@@ -264,4 +264,8 @@ The following procedure models a single control transaction that migrates a flow
 
 Corral verifies this program in 2.5s. 
 
-I believe that this approach to verification is sound (does not miss any bugs), but of course incomplete (may reject correct programs due to overapproximation).
+#Discussion
+
+I believe that this approach to network verification is sound (does not miss any bugs), but of course incomplete (may reject correct programs due to overapproximation).
+
+We rely on user-provided inductive state and controller invariants to bound the number of threads (to 2) and the number of thread iterations (to 1).  However, the state of the program is still unbounded.  Instead of employing some form of abstraction, we rely on Z3's symbolic decision procedure for arrays to handle the unbounded state.
