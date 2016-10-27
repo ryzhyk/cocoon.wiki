@@ -28,7 +28,7 @@ Consider a network with several servers connected to a single switch.  All serve
 1. Wait for all in-flight packets to be delivered to server 2
 1. Remove the redirect from server-1
 
-We formalize this in Boogie (I simplified it a bit for readability), starting with the abstract role:
+We formalize this in Boogie and verify with Corral (I simplified it a bit for readability). We start with the abstract role definition:
 
 ***
     // packet type: We model packets as a struct with two fields: flow id and the payload modeled as mathematical integer
