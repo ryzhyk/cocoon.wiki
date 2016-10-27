@@ -85,7 +85,7 @@ We define the state invariant relating concrete and abstract states.  This invar
         serverFlows[flowmap[flow], flow] == absState[flow]
         || serverBuffer[flowmap[flow], flow]
 
-    // we define two auxiliary procedures that respectively assume and assert that this invariant holds
+    // auxiliary procedures that respectively assume and assert that this invariant holds
     procedure assumeStateRefinement();
     procedure assertStateRefinement();
 ***
@@ -151,22 +151,23 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
     }
 ***
 
+Next, we model the controller.  In this example, we consider a single-threaded controller that migrates one flow at a time.  We define an inductive invariant on the control state, which allows us to verify the controller by considering a single control transaction.  We verify that migrating a single flow preserves the invariant.  Provided that the invariant also holds in the initial state, this guarantees that it holds after any number of control transactions.
+
 ***
-    // Controller invariants
-    procedure {:inline} assumeControllerInvariant() {
-        assume (forall flow: FlowId :: routingTable[flow] == flowmap[flow]);
-        assume (forall server: ServerId, flow: FlowId :: serverBuffer[server, flow] == false);
-        assume (forall server: ServerId, flow: FlowId :: serverForward[server, flow] == Nothing());
-    }
+    // Controller invariant
+    (forall flow: FlowId :: routingTable[flow] == flowmap[flow]) &&
+    (forall server: ServerId, flow: FlowId :: serverBuffer[server, flow] == false) &&
+    (forall server: ServerId, flow: FlowId :: serverForward[server, flow] == Nothing())
 
-    procedure {:inline} assertControllerInvariant() {
-        assert (forall flow: FlowId :: routingTable[flow] == flowmap[flow]);
-        assert (forall server: ServerId, flow: FlowId :: serverBuffer[server, flow] == false);
-        assert (forall server: ServerId, flow: FlowId :: serverForward[server, flow] == Nothing());
-    }
+    // auxiliary procedures that respectively assume and assert that this invariant holds
+    procedure assumeControllerInvariant();
+    procedure assertControllerInvariant();
+***
 
+The following procedure models a single control transaction that migrates a flow across servers.  It consists of several atomic actions listed above.  We check that all atomic actions preserve the state invariant, as this invariant must be preserved by all atomic actions in the system.  In contrast, the controller invariant must hold in the beginning and the end of the control transaction only.
 
-    // controller thread:
+***
+    // controller thread: models a single control transaction
     procedure controller()
     {
         var flowstate : MaybeInt;
@@ -174,16 +175,19 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
         var dst: ServerId;
         var src: ServerId;
 
+        // Assume that the controller invariant holds before the transaction
+        call assumeControllerInvariant();
+
+        call assumeStateRefinement();
         // pick a flow
         havoc flow;
         src := flowmap[flow];
 
-        // pick a new destination
+        // pick a new destination for the flow
         havoc dst;
         assume dst != src;
 
         // - start buffering at the destination
-        call assumeStateRefinement();
         serverBuffer[dst, flow] := true;
         call assertStateRefinement();
 
@@ -220,6 +224,7 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
         serverForward[src, flow] := Nothing();
         call assertStateRefinement();
         
+        // verify that the invariant still holds, i.e., it is an inductive invariant
         call assertControllerInvariant();
     }
 ***
