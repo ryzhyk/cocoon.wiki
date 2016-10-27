@@ -228,3 +228,40 @@ The following procedure models a single control transaction that migrates a flow
         call assertControllerInvariant();
     }
 ***
+
+***
+    // Flag set to true by the packet thread when the packet is in the network and used by the controller thread to wait for all packets that where in flight during the control transaction to be delivered.
+
+    var concRunning: bool;
+
+    // packet thread
+    procedure pkt_thread(p: Packet)
+    {
+        concRunning := true;
+        call ConcSwitch(p);
+        concRunning := false;
+    }
+
+    // input packet
+    var inpPkt: Packet;
+
+    procedure {:entrypoint} main() 
+    {
+        // generate random input packet
+        havoc inpPkt;
+        
+        // spawn packet and controller threads
+        async call pkt_thread(inpPkt);
+        async call controller();
+
+        // wait for both threads to complete
+        join;
+
+        // concrete and abstract outputs must match
+        assert absRes == concRes;
+    }
+***
+
+Corral verifies this program in 2.5s. 
+
+I believe that this approach to verification is sound (does not miss any bugs), but of course incomplete (may reject correct programs due to overapproximation).
