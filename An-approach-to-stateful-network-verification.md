@@ -80,7 +80,7 @@ Note that only the serverFlows variable can be modified by the packet arrival ev
 
 We define the state invariant relating concrete and abstract states.  This invariant must hold before and after every atomic block in any program thread.  It can only be temporarily violated within an atomic block, as these violations are not visible to the rest of the program:
 ***
-    // State refinement invariant: the server currently assigned to handle the flow (flowmap[flow]) must contain an up-to-date version of the flow state OR it must be configured to buffer flow packets until correct state is installed.
+    // State invariant: the server currently assigned to handle the flow (flowmap[flow]) must contain an up-to-date version of the flow state OR it must be configured to buffer flow packets until correct state is installed.
     forall flow: FlowId :: 
         serverFlows[flowmap[flow], flow] == absState[flow]
         || serverBuffer[flowmap[flow], flow]
@@ -90,3 +90,63 @@ We define the state invariant relating concrete and abstract states.  This invar
     procedure assertStateRefinement();
 ***
 
+Next, we specify concrete behavior. It consists of two procedures that model switch and server roles respectively. Each role executes atomically.  We model sending between roles with a yield.
+
+***
+    // variable that stores output of the concrete role
+    var concRes: Packet;
+
+    // switch
+    procedure ConcSwitch(packet: Packet)
+    {
+        var server: ServerId;
+        // assume that the state invariant holds in the beginning of the atomic block
+        call assumeStateRefinement();
+  
+        // forward according to the routing table
+        server := routingTable[packet.flow];
+
+        // Check that the state invariant still holds at the end of atomic block 
+        call assertStateRefinement();
+       
+        yield;
+        
+        call concRes := ConcServer(server, packet);
+    }
+
+    procedure ConcServer(server: ServerId, packet: Packet) returns (packet': Packet)
+    {
+        var server': ServerId;
+        var res: StatePacket;
+
+        // after yield, concurrent packet threads may have changed values of all state variables writable by packet threads (in this case, serverFlows is the only such variable); however the state invariant must still hold.
+        havoc serverFlows;
+        call assumeStateRefinement();
+
+        // postpone packet processing while (and if) the server is buffering incoming packets
+        wait !serverBuffer[server, packet.flow];
+        // is the server configured to forward the flow to a different server?
+        if (serverForward[server, packet.flow] != Nothing()) {
+            // yes -- forward to the new destination
+            server' := v#Just(serverForward[server, packet.flow]);
+            call assertStateRefinement();
+ 
+            yield;
+             
+            call packet' := ConcServer(server', packet);
+        } else {
+            // no -- handle the packet locally
+            if (serverFlows[server, packet.flow] == Nothing()) {
+                // first packet in the flow: initialize per-flow state at the server
+                serverFlows[server, packet.flow] := Just(MInitState);
+            } 
+            // handle the packet and update the state of the NF
+            (state', packet') := M(v#Just(serverFlows[server, packet.flow]), packet);
+            serverFlows[server, packet.flow] := Just(state');
+
+            // assert that the state invariant between updated concrete state and updated abstract state is preserved.  To this end, push the same packet to the abstract role first to update the abstract state.
+            call AbsRole(inpPkt);
+            call assertStateRefinement();
+        }
+    }
+***
