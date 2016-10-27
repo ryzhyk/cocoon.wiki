@@ -150,3 +150,76 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
         }
     }
 ***
+
+***
+    // Controller invariants
+    procedure {:inline} assumeControllerInvariant() {
+        assume (forall flow: FlowId :: routingTable[flow] == flowmap[flow]);
+        assume (forall server: ServerId, flow: FlowId :: serverBuffer[server, flow] == false);
+        assume (forall server: ServerId, flow: FlowId :: serverForward[server, flow] == Nothing());
+    }
+
+    procedure {:inline} assertControllerInvariant() {
+        assert (forall flow: FlowId :: routingTable[flow] == flowmap[flow]);
+        assert (forall server: ServerId, flow: FlowId :: serverBuffer[server, flow] == false);
+        assert (forall server: ServerId, flow: FlowId :: serverForward[server, flow] == Nothing());
+    }
+
+
+    // controller thread:
+    procedure controller()
+    {
+        var flowstate : MaybeInt;
+        var flow: FlowId;
+        var dst: ServerId;
+        var src: ServerId;
+
+        // pick a flow
+        havoc flow;
+        src := flowmap[flow];
+
+        // pick a new destination
+        havoc dst;
+        assume dst != src;
+
+        // - start buffering at the destination
+        call assumeStateRefinement();
+        serverBuffer[dst, flow] := true;
+        call assertStateRefinement();
+
+        yield;
+
+        // - start redirecting at the source; remove state at the source
+        call assumeStateRefinement();
+        serverForward[src, flow] := Just(dst);
+        flowstate := serverFlows[src, flow];
+        serverFlows[src, flow] := Nothing();
+        flowmap[flow] := dst;
+        call assertStateRefinement();
+
+        yield;
+
+        // - install state on the destination
+        call assumeStateRefinement();
+        serverFlows[dst, flow] := flowstate;
+        serverBuffer[dst, flow] := false;
+        call assertStateRefinement();
+
+        yield;
+
+        // - redirect in the switch
+        call assumeStateRefinement();
+        routingTable[flow] := dst;
+        call assertStateRefinement();
+
+        yield;
+
+        // - wait for all buffered packets to be delivered, remove redirect
+        call assumeStateRefinement();
+        assume concRunning == false;
+        serverForward[src, flow] := Nothing();
+        call assertStateRefinement();
+        
+        call assertControllerInvariant();
+    }
+***
