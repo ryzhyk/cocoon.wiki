@@ -2,7 +2,7 @@
 
 We describe an approach to stateful network verification with some initial evaluation.
 
-We address the two main challenges in stateful verification:
+We address the three main challenges in stateful verification:
 - _Packet buffering and reordering:_ while in stateless verification it is sufficient to consider an individual packet traversing the network, in the stateful case, the effect of concurrent updates to network state by multiple packets may not be consistent with sequential execution and therefore cannot be safely ignored.
 - _Unbounded state:_ the network may contain an unbounded (or bounded but very large) number of stateful elements (switches, routers, NFs). Besides, every stateful node may contain an unbounded number of state variables, e.g., one per network flow
 - _Unbounded execution traces:_ while considering a bounded number of input packets may help find bugs, strong correctness guarantees require considering unbounded packet sequences
@@ -93,9 +93,6 @@ We define the state invariant relating concrete and abstract states.  This invar
 Next, we specify concrete behavior. It consists of two procedures that model switch and server roles respectively. Each role executes atomically.  We model sending between roles with a yield.
 
 ***
-    // variable that stores output of the concrete role
-    var concRes: Packet;
-
     // switch
     procedure ConcSwitch(packet: Packet)
     {
@@ -111,13 +108,14 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
        
         yield;
         
-        call concRes := ConcServer(server, packet);
+        call ConcServer(server, packet);
     }
 
-    procedure ConcServer(server: ServerId, packet: Packet) returns (packet': Packet)
+    procedure ConcServer(server: ServerId, packet: Packet)
     {
         var server': ServerId;
         var res: StatePacket;
+        var packet': Packet;
 
         // after yield, concurrent packet threads may have changed values of all state variables writable by packet threads (in this case, serverFlows is the only such variable); however the state invariant must still hold.
         havoc serverFlows;
@@ -133,7 +131,7 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
  
             yield;
              
-            call packet' := ConcServer(server', packet);
+            call ConcServer(server', packet);
         } else {
             // no -- handle the packet locally
             if (serverFlows[server, packet.flow] == Nothing()) {
@@ -147,6 +145,9 @@ Next, we specify concrete behavior. It consists of two procedures that model swi
             // assert that the state invariant between updated concrete state and updated abstract state is preserved.  To this end, push the same packet to the abstract role first to update the abstract state.
             call AbsRole(inpPkt);
             call assertStateRefinement();
+
+            // concrete and abstract outputs must match
+            assert absRes == concRes;
         }
     }
 ***
@@ -229,6 +230,8 @@ The following procedure models a single control transaction that migrates a flow
     }
 ***
 
+Finally, we define the main procedure, which spawns packet and controller threads:
+
 ***
     // Flag set to true by the packet thread when the packet is in the network and used by the controller thread to wait for all packets that where in flight during the control transaction to be delivered.
 
@@ -253,12 +256,6 @@ The following procedure models a single control transaction that migrates a flow
         // spawn packet and controller threads
         async call pkt_thread(inpPkt);
         async call controller();
-
-        // wait for both threads to complete
-        join;
-
-        // concrete and abstract outputs must match
-        assert absRes == concRes;
     }
 ***
 
